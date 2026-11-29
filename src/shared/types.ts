@@ -44,6 +44,8 @@ export type NetworkInterfaceSnapshot = {
   observedAt: string;
   interfaces: NetworkInterface[];
   bmcIpAddress?: string;
+  nvidiaDriverVersion?: string;
+  cudaToolkitVersion?: string;
   iommuStatus?: IommuStatus;
   ipmiPowerW?: number;
   bmcSensors?: BmcSensor[];
@@ -203,6 +205,8 @@ export type ProbeResult = {
   gpuMetrics?: GpuMetric[];
   networkInterfaces?: NetworkInterface[];
   bmcIpAddress?: string;
+  nvidiaDriverVersion?: string;
+  cudaToolkitVersion?: string;
   iommuStatus?: IommuStatus;
   ipmiPowerW?: number;
   bmcSensors?: BmcSensor[];

@@ -255,6 +255,28 @@ if command -v ipmitool >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; th
     esac
 fi
 
+nvidia_driver_version=""
+cuda_toolkit_version=""
+if [ "$node_readings" = "1" ]; then
+    if command -v nvidia-smi >/dev/null 2>&1; then
+        nvidia_driver_version=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null |
+            awk '/^[0-9]+(\.[0-9]+)+$/ { print; exit }')
+    fi
+
+    nvcc_path=$(command -v nvcc 2>/dev/null) || nvcc_path=/usr/local/cuda/bin/nvcc
+    if [ -x "$nvcc_path" ]; then
+        cuda_toolkit_version=$("$nvcc_path" --version 2>/dev/null |
+            sed -n 's/.*release [0-9.]*, V\([0-9][0-9.]*\).*/\1/p')
+    else
+        # Hosts may have a versioned install without the default CUDA symlink.
+        cuda_toolkit_version=$(for candidate in /usr/local/cuda-*/bin/nvcc; do
+            [ -x "$candidate" ] || continue
+            "$candidate" --version 2>/dev/null |
+                sed -n 's/.*release [0-9.]*, V\([0-9][0-9.]*\).*/\1/p'
+        done | sort -t . -k1,1n -k2,2n -k3,3n | tail -n 1)
+    fi
+fi
+
 iommu_status=""
 ipmi_power_w=""
 bmc_sensors=""
@@ -362,6 +384,8 @@ echo "DISK_TOTAL_KB=$disk_total_kb"
 echo "DISK_USED_PCT=$disk_used_pct"
 echo "AGENT_VERSION=$agent_version"
 echo "BMC_IP_ADDRESS=$bmc_ip_address"
+echo "NVIDIA_DRIVER_VERSION=$nvidia_driver_version"
+echo "CUDA_TOOLKIT_VERSION=$cuda_toolkit_version"
 echo "IOMMU_STATUS=$iommu_status"
 echo "IPMI_POWER_W=$ipmi_power_w"
 if [ -n "$kernel_hits" ]; then echo "BUS_OFF=1"; else echo "BUS_OFF=0"; fi

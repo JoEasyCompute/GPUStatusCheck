@@ -17,3 +17,12 @@ export function matchesMachineStatusFilter(
   if (filter === "stale_ssh_key") return currentStatus === "ssh_failed" && isChangedHostKeyError(sshError);
   return currentStatus === filter;
 }
+
+export function matchesVersionFilter(version: string | undefined, filter: string): boolean {
+  return filter === "all" || (version ?? "") === filter;
+}
+
+export function versionOptions(versions: (string | undefined)[]): string[] {
+  return [...new Set(versions.filter((version): version is string => Boolean(version)))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}

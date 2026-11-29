@@ -17,7 +17,7 @@ import type { MachineGroupBy } from "./machineGroups";
 import { MachineDetailModal } from "./MachineDetailModal";
 import { MachineTable } from "./MachineTable";
 import { isChangedHostKeyError } from "../shared/sshHostKey";
-import { matchesMachineStatusFilter, type MachineStatusFilter } from "./machineFilters";
+import { matchesMachineStatusFilter, matchesVersionFilter, versionOptions, type MachineStatusFilter } from "./machineFilters";
 import { formatElapsed, formatTime } from "./formatters";
 
 type ViewMode = "table" | "cards" | "gpus";
@@ -68,6 +68,8 @@ export function App() {
   const [history, setHistory] = useState<ProbeResult[]>([]);
   const [processes, setProcesses] = useState<GpuProcess[]>([]);
   const [statusFilter, setStatusFilter] = useState<MachineStatusFilter>("all");
+  const [driverFilter, setDriverFilter] = useState("all");
+  const [toolkitFilter, setToolkitFilter] = useState("all");
   const [gpuTypeFilter, setGpuTypeFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>(() => storedChoice("gpucheck.viewMode", ["table", "cards", "gpus"], "table"));
@@ -443,18 +445,28 @@ export function App() {
     return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
   }, [machines]);
 
+  const softwareVersions = useMemo(() => {
+    const readings = machines.map((machine) => machine.networkInterfaceSnapshots?.find((snapshot) => snapshot.source === "probe"));
+    return {
+      drivers: versionOptions([...readings.map((reading) => reading?.nvidiaDriverVersion), driverFilter === "all" ? undefined : driverFilter]),
+      toolkits: versionOptions([...readings.map((reading) => reading?.cudaToolkitVersion), toolkitFilter === "all" ? undefined : toolkitFilter]),
+    };
+  }, [machines, driverFilter, toolkitFilter]);
+
   const filteredMachines = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return machines.filter((machine) => {
-      const iommuStatus = machine.networkInterfaceSnapshots?.find((snapshot) => snapshot.source === "probe")?.iommuStatus;
-      const statusMatches = matchesMachineStatusFilter(machine.latest?.status, statusFilter, machine.latest?.sshError, iommuStatus);
+      const readings = machine.networkInterfaceSnapshots?.find((snapshot) => snapshot.source === "probe");
+      const statusMatches = matchesMachineStatusFilter(machine.latest?.status, statusFilter, machine.latest?.sshError, readings?.iommuStatus);
       const gpuTypeMatches = gpuTypeFilter === "all" || (machine.latest?.gpuType ?? "") === gpuTypeFilter;
       const searchMatches = !needle || [machine.name, machine.ip, machine.platform, machine.owner, machine.location]
         .filter(Boolean)
         .some((value) => value!.toLowerCase().includes(needle));
-      return statusMatches && gpuTypeMatches && searchMatches;
+      return statusMatches && gpuTypeMatches && searchMatches &&
+        matchesVersionFilter(readings?.nvidiaDriverVersion, driverFilter) &&
+        matchesVersionFilter(readings?.cudaToolkitVersion, toolkitFilter);
     });
-  }, [machines, search, statusFilter, gpuTypeFilter]);
+  }, [machines, search, statusFilter, gpuTypeFilter, driverFilter, toolkitFilter]);
 
   const filteredGpus = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -602,6 +614,20 @@ export function App() {
             <option key={gpuType} value={gpuType}>{gpuType} ({count})</option>
           ))}
         </select>
+        {viewMode !== "gpus" && (
+          <>
+            <select value={driverFilter} onChange={(event) => setDriverFilter(event.target.value)} aria-label="Filter by NVIDIA driver">
+              <option value="all">All NVIDIA drivers</option>
+              <option value="">NVIDIA driver unavailable</option>
+              {softwareVersions.drivers.map((version) => <option key={version} value={version}>{version}</option>)}
+            </select>
+            <select value={toolkitFilter} onChange={(event) => setToolkitFilter(event.target.value)} aria-label="Filter by CUDA Toolkit">
+              <option value="all">All CUDA Toolkit versions</option>
+              <option value="">CUDA Toolkit unavailable</option>
+              {softwareVersions.toolkits.map((version) => <option key={version} value={version}>{version}</option>)}
+            </select>
+          </>
+        )}
         <div className="chart-tabs view-toggle" role="tablist" aria-label="Display mode">
           <button
             role="tab"

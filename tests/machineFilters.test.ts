@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesMachineStatusFilter } from "../src/client/machineFilters";
+import { matchesMachineStatusFilter, matchesVersionFilter, versionOptions } from "../src/client/machineFilters";
 import { selectVisibleMachines } from "../src/client/agentAdmin";
 import type { MachineWithLatest } from "../src/shared/types";
 
@@ -45,3 +45,13 @@ function machine(id: number, status: string): MachineWithLatest {
     latest: { name: `machine-${id}`, ip: `10.0.0.${id}`, sshOk: status !== "ssh_failed", status: status as "ok" | "degraded" | "ssh_failed" },
   };
 }
+
+it("filters exact software versions and distinguishes unavailable readings", () => {
+  expect(matchesVersionFilter("12.2.140", "12.2.140")).toBe(true);
+  expect(matchesVersionFilter("12.2.140", "12.2")).toBe(false);
+  expect(matchesVersionFilter(undefined, "12.2.140")).toBe(false);
+  expect(matchesVersionFilter(undefined, "")).toBe(true);
+  expect(matchesVersionFilter("12.2.140", "")).toBe(false);
+  expect(matchesVersionFilter(undefined, "all")).toBe(true);
+  expect(versionOptions(["12.10", undefined, "12.2", "12.10"])).toEqual(["12.2", "12.10"]);
+});

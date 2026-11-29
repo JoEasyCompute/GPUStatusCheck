@@ -350,6 +350,8 @@ export function createDatabase(dbPath: string) {
     ensureColumn(db, "probe_results", "disk_used_pct", "REAL");
     ensureColumn(db, "machine_network_snapshots", "bmc_ip_address", "TEXT NOT NULL DEFAULT ''");
     ensureColumn(db, "machine_network_snapshots", "bmc_sensors_json", "TEXT");
+    ensureColumn(db, "machine_network_snapshots", "nvidia_driver_version", "TEXT");
+    ensureColumn(db, "machine_network_snapshots", "cuda_toolkit_version", "TEXT");
     ensureColumn(db, "machine_network_snapshots", "iommu_status", "TEXT");
     ensureColumn(db, "machine_network_snapshots", "ipmi_power_w", "REAL");
     ensureColumn(db, "gpu_metrics", "pci_bus_id", "TEXT NOT NULL DEFAULT ''");
@@ -432,7 +434,7 @@ export function createDatabase(dbPath: string) {
     source: NetworkInterfaceSnapshot["source"],
     observedAt: string,
     interfaces: NetworkInterface[],
-    readings: Pick<NetworkInterfaceSnapshot, "bmcIpAddress" | "iommuStatus" | "ipmiPowerW" | "bmcSensors">,
+    readings: Pick<NetworkInterfaceSnapshot, "bmcIpAddress" | "iommuStatus" | "ipmiPowerW" | "bmcSensors" | "nvidiaDriverVersion" | "cudaToolkitVersion">,
   ): void {
     const existing = db.prepare("SELECT observed_at, interfaces_json FROM machine_network_snapshots WHERE machine_id = ? AND source = ?")
       .get(machineId, source) as { observed_at: string; interfaces_json: string } | undefined;
@@ -452,19 +454,21 @@ export function createDatabase(dbPath: string) {
       return Object.keys(counterDeltas).length ? { ...iface, counterDeltas } : iface;
     });
     db.prepare(`
-      INSERT INTO machine_network_snapshots (machine_id, source, interfaces_json, bmc_ip_address, bmc_sensors_json, iommu_status, ipmi_power_w, observed_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO machine_network_snapshots (machine_id, source, interfaces_json, bmc_ip_address, bmc_sensors_json, iommu_status, ipmi_power_w, nvidia_driver_version, cuda_toolkit_version, observed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(machine_id, source) DO UPDATE SET
         interfaces_json = excluded.interfaces_json,
         bmc_ip_address = excluded.bmc_ip_address,
         bmc_sensors_json = excluded.bmc_sensors_json,
         iommu_status = excluded.iommu_status,
         ipmi_power_w = excluded.ipmi_power_w,
+        nvidia_driver_version = excluded.nvidia_driver_version,
+        cuda_toolkit_version = excluded.cuda_toolkit_version,
         observed_at = excluded.observed_at
     `).run(
       machineId, source, JSON.stringify(withDeltas), readings.bmcIpAddress ?? "",
       readings.bmcSensors?.length ? JSON.stringify(readings.bmcSensors) : null,
-      readings.iommuStatus ?? null, readings.ipmiPowerW ?? null, observedAt,
+      readings.iommuStatus ?? null, readings.ipmiPowerW ?? null, readings.nvidiaDriverVersion ?? null, readings.cudaToolkitVersion ?? null, observedAt,
     );
   }
 
@@ -604,6 +608,8 @@ export function createDatabase(dbPath: string) {
         interfaces: parseNetworkInterfacesJson(row.interfaces_json),
         bmcIpAddress: row.bmc_ip_address || undefined,
         bmcSensors: row.bmc_sensors_json ? JSON.parse(row.bmc_sensors_json) as BmcSensor[] : undefined,
+        nvidiaDriverVersion: row.nvidia_driver_version ?? undefined,
+        cudaToolkitVersion: row.cuda_toolkit_version ?? undefined,
         iommuStatus: row.iommu_status ?? undefined,
         ipmiPowerW: row.ipmi_power_w ?? undefined,
       });
@@ -1697,6 +1703,8 @@ type NetworkSnapshotRow = {
   interfaces_json: string;
   bmc_ip_address: string;
   bmc_sensors_json: string | null;
+  nvidia_driver_version: string | null;
+  cuda_toolkit_version: string | null;
   iommu_status: IommuStatus | null;
   ipmi_power_w: number | null;
   observed_at: string;

@@ -37,6 +37,8 @@ export type ParsedProbe = {
   gpuMetrics: GpuMetric[];
   networkInterfaces?: NetworkInterface[];
   bmcIpAddress?: string;
+  nvidiaDriverVersion?: string;
+  cudaToolkitVersion?: string;
   iommuStatus?: IommuStatus;
   ipmiPowerW?: number;
   bmcSensors?: BmcSensor[];
@@ -64,6 +66,8 @@ export function parseProbeOutput(stdout: string, processArgsMaxChars: number): P
   const iommu = scalar(stdout, "IOMMU_STATUS");
   const ipmiPower = numericScalar(stdout, "IPMI_POWER_W");
   return {
+    nvidiaDriverVersion: scalar(stdout, "NVIDIA_DRIVER_VERSION") || undefined,
+    cudaToolkitVersion: scalar(stdout, "CUDA_TOOLKIT_VERSION") || undefined,
     iommuStatus: iommu === "enabled" || iommu === "inactive" || iommu === "unknown" ? iommu : undefined,
     ipmiPowerW: ipmiPower !== null && ipmiPower >= 0 ? ipmiPower : undefined,
     remoteHost: scalar(stdout, "REMOTE_HOST") ?? "",
@@ -372,6 +376,8 @@ async function runProbeAs(machine: Machine, options: RunProbeOptions, user: stri
       gpuMetrics: parsed.gpuMetrics,
       networkInterfaces: parsed.networkInterfaces,
       bmcIpAddress: parsed.bmcIpAddress,
+      nvidiaDriverVersion: parsed.nvidiaDriverVersion,
+      cudaToolkitVersion: parsed.cudaToolkitVersion,
       iommuStatus: parsed.iommuStatus,
       ipmiPowerW: parsed.ipmiPowerW,
       bmcSensors: parsed.bmcSensors,

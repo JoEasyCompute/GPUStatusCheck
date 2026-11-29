@@ -35,6 +35,8 @@ describe("database", () => {
       name: "alpha", ip: "10.0.0.1", sshOk: true, status: "ok",
       bmcIpAddress: "192.168.20.42",
       iommuStatus: "enabled",
+      nvidiaDriverVersion: "535.104.05",
+      cudaToolkitVersion: "12.2.140",
       ipmiPowerW: 0,
       networkInterfaces: [
         { name: "ens3", macAddress: "52:54:00:12:34:56", ipAddresses: ["10.0.0.5/24"], state: "up", publicIpv4: "203.0.113.9" },
@@ -43,7 +45,8 @@ describe("database", () => {
     });
     const first = db.listMachines()[0]?.networkInterfaceSnapshots;
     expect(first).toHaveLength(1);
-    expect(first?.[0]).toMatchObject({ source: "probe", bmcIpAddress: "192.168.20.42", iommuStatus: "enabled", ipmiPowerW: 0, interfaces: expect.arrayContaining([
+    expect(first?.[0]).toMatchObject({ source: "probe", bmcIpAddress: "192.168.20.42", iommuStatus: "enabled", ipmiPowerW: 0,
+      nvidiaDriverVersion: "535.104.05", cudaToolkitVersion: "12.2.140", interfaces: expect.arrayContaining([
       expect.objectContaining({ name: "ens3", macAddress: "52:54:00:12:34:56", publicIpv4: "203.0.113.9" }),
       expect.objectContaining({ name: "eth1", state: "down" }),
     ]) });

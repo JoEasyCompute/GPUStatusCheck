@@ -31,11 +31,14 @@ describe("probe parsing", () => {
   it("parses node telemetry and validates interface egress IPv4 addresses", () => {
     const probe = parseProbeOutput([
       "IOMMU_STATUS=enabled", "IPMI_POWER_W=0",
+      "NVIDIA_DRIVER_VERSION=535.104.05", "CUDA_TOOLKIT_VERSION=12.2.140",
       "NETWORK_INTERFACES<<__GPUCHECK_EOF__",
       "eth0|aa|10.1.1.2/24|up|203.0.113.9",
       "eth1|bb||down|999.0.0.1",
       "__GPUCHECK_EOF__",
     ].join("\n"), 100);
+    expect(probe.nvidiaDriverVersion).toBe("535.104.05");
+    expect(probe.cudaToolkitVersion).toBe("12.2.140");
     expect(probe.iommuStatus).toBe("enabled");
     expect(probe.ipmiPowerW).toBe(0);
     expect(probe.networkInterfaces?.map((iface) => iface.publicIpv4)).toEqual(["203.0.113.9", undefined]);
