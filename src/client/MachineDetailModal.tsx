@@ -98,6 +98,9 @@ function DetailPane({ machine, history, processes, onSelectGpu }: { machine: Mac
         <div><dt>GPU type</dt><dd>{latest?.gpuType || "-"}</dd></div>
         <div><dt>NVIDIA driver</dt><dd>{nodeReadings?.nvidiaDriverVersion ?? "Unavailable"}</dd></div>
         <div><dt>CUDA Toolkit</dt><dd>{nodeReadings?.cudaToolkitVersion ?? "Unavailable"}</dd></div>
+        {nodeReadings?.nvidiaDriverVersion || nodeReadings?.cudaToolkitVersion ? (
+          <div><dt>Software versions last observed</dt><dd>{formatTime(nodeReadings.observedAt)}</dd></div>
+        ) : null}
         <div><dt>IOMMU</dt><dd>{nodeReadings?.iommuStatus === "enabled" ? "Enabled" : nodeReadings?.iommuStatus === "inactive" ? "No active groups" : "Unknown"}</dd></div>
         <div><dt>IPMI chassis power</dt><dd>{nodeReadings?.ipmiPowerW == null ? "Unavailable" : `${nodeReadings.ipmiPowerW} W`}</dd></div>
         <div><dt>GPU jobs</dt><dd><GpuJobPills latest={latest} onSelectGpu={onSelectGpu} /></dd></div>

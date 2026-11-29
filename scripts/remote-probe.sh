@@ -257,24 +257,35 @@ fi
 
 nvidia_driver_version=""
 cuda_toolkit_version=""
-if [ "$node_readings" = "1" ]; then
+if [ "$node_readings" = "1" ] && command -v timeout >/dev/null 2>&1; then
     if command -v nvidia-smi >/dev/null 2>&1; then
-        nvidia_driver_version=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null |
-            awk '/^[0-9]+(\.[0-9]+)+$/ { print; exit }')
+        driver_output=$(timeout -k 1 1 nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null) || driver_output=""
+        nvidia_driver_version=$(printf '%s\n' "$driver_output" | awk '/^[0-9]+(\.[0-9]+)+$/ { print; exit }')
     fi
 
-    nvcc_path=$(command -v nvcc 2>/dev/null) || nvcc_path=/usr/local/cuda/bin/nvcc
-    if [ -x "$nvcc_path" ]; then
-        cuda_toolkit_version=$("$nvcc_path" --version 2>/dev/null |
-            sed -n 's/.*release [0-9.]*, V\([0-9][0-9.]*\).*/\1/p')
-    else
-        # Hosts may have a versioned install without the default CUDA symlink.
-        cuda_toolkit_version=$(for candidate in /usr/local/cuda-*/bin/nvcc; do
-            [ -x "$candidate" ] || continue
-            "$candidate" --version 2>/dev/null |
-                sed -n 's/.*release [0-9.]*, V\([0-9][0-9.]*\).*/\1/p'
-        done | sort -t . -k1,1n -k2,2n -k3,3n | tail -n 1)
-    fi
+    # Bound the whole search as well as each candidate. Keep candidates in the
+    # outer timeout process group so it can stop their descendants.
+    # Rank results outside that group to retain versions emitted before timeout.
+    cuda_toolkit_version=$(timeout -k 1 3 sh -c '
+        read_version() {
+            [ -n "$1" ] && [ -x "$1" ] || return 1
+            output=$(timeout --foreground -k 0.2 1 "$1" --version 2>/dev/null) || return 1
+            version=$(printf "%s\n" "$output" | sed -n "s/.*release [0-9.]*, V\([0-9][0-9.]*\).*/\1/p")
+            [ -n "$version" ] && printf "%s\n" "$version"
+        }
+
+        path_nvcc=$(command -v nvcc 2>/dev/null) || path_nvcc=""
+        default_nvcc=/usr/local/cuda/bin/nvcc
+        read_version "$path_nvcc" && exit 0
+        if [ "$default_nvcc" != "$path_nvcc" ]; then
+            read_version "$default_nvcc" && exit 0
+        fi
+
+        for candidate in /usr/local/cuda-*/bin/nvcc; do
+            [ "$candidate" != "$path_nvcc" ] || continue
+            read_version "$candidate"
+        done
+    ' 2>/dev/null | sort -t . -k1,1n -k2,2n -k3,3n | tail -n 1)
 fi
 
 iommu_status=""

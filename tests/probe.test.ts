@@ -1,9 +1,46 @@
 import { describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { buildRemoteScript, isAuthFailure, isTransientSshFailure, normalizeGpuType, parseGpuProcesses, parseProbeOutput, runProbe, spawnWithInput } from "../src/server/probe";
+
+const validNvcc = "echo 'Cuda compilation tools, release 12.2, V12.2.140'";
+const stalledNvcc = "exec sleep 30";
+
+it.each([
+  ["PATH nvcc stalls", { nvcc: stalledNvcc, "cuda/bin/nvcc": validNvcc }],
+  ["the versioned search exhausts its budget", {
+    nvcc: "exit 1",
+    "cuda-12.2/bin/nvcc": validNvcc,
+    "cuda-13.0/bin/nvcc": stalledNvcc,
+    "cuda-13.1/bin/nvcc": stalledNvcc,
+    "cuda-13.2/bin/nvcc": stalledNvcc,
+    "cuda-13.3/bin/nvcc": stalledNvcc,
+  }],
+])("keeps core probe results and a valid toolkit version when %s", (_scenario, candidates) => {
+  const dir = mkdtempSync(join(tmpdir(), "gpu-toolkit-probe-"));
+  for (const [path, body] of Object.entries(candidates)) {
+    if (body === undefined) continue;
+    const executable = join(dir, path);
+    mkdirSync(dirname(executable), { recursive: true });
+    writeFileSync(executable, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
+  writeFileSync(join(dir, "curl"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(dir, "nvidia-smi"), "#!/bin/sh\nif [ \"$1\" = -L ]; then echo 'GPU 0: NVIDIA A100'; fi\n", { mode: 0o755 });
+
+  const output = spawnSync("sh", ["-s", "--", "alpha", "local", "0", "1"], {
+    input: buildRemoteScript().replaceAll("/usr/local/cuda", join(dir, "cuda")),
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ""}` },
+    timeout: 6000,
+  });
+
+  expect(output.error).toBeUndefined();
+  expect(output.status).toBe(0);
+  expect(output.stdout).toContain("GPU_COUNT=1");
+  expect(output.stdout.split("\n")).toContain("CUDA_TOOLKIT_VERSION=12.2.140");
+}, 8000);
 
 describe("probe parsing", () => {
   it("decodes NIC counters and relevant extended BMC sensor readings", () => {
